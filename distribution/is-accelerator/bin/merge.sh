@@ -142,13 +142,18 @@ echo -e "[INFO] Adding configurations to deployment.toml file"
 
 # ensure server offset is set to 10
 DEPLOYMENT_TOML="${WSO2_OH_IS_HOME}/repository/conf/deployment.toml"
-SERVER_BLOCK=$(awk '/^\[server\]/{found=1; next} found && /^\[/{exit} found{print}' "${DEPLOYMENT_TOML}")
+SERVER_HEADER='^[[][[:space:]]*server[[:space:]]*[]]'
+SERVER_BLOCK=$(awk -v header="${SERVER_HEADER}" '$0 ~ header {found=1; next} found && /^\[/{exit} found{print}' "${DEPLOYMENT_TOML}")
 if echo "${SERVER_BLOCK}" | grep -qE '^\s*offset\s*='; then
   echo -e "[INFO] Server offset is already configured, skipping"
-else
+elif grep -qE "${SERVER_HEADER}" "${DEPLOYMENT_TOML}"; then
   # offset is commented or missing — insert after [server] line
-  awk '/^\[server\]/{print; print "offset = 10"; next} {print}' "${DEPLOYMENT_TOML}" > "${DEPLOYMENT_TOML}.tmp" && mv "${DEPLOYMENT_TOML}.tmp" "${DEPLOYMENT_TOML}"
+  awk -v header="${SERVER_HEADER}" '$0 ~ header {print; print "offset = 10"; next} {print}' "${DEPLOYMENT_TOML}" > "${DEPLOYMENT_TOML}.tmp" && mv "${DEPLOYMENT_TOML}.tmp" "${DEPLOYMENT_TOML}"
   echo -e "[INFO] Added offset = 10 under [server]"
+else
+  # the product deployment.toml has no [server] table — add one
+  printf '\n[server]\noffset = 10\n' >> "${DEPLOYMENT_TOML}"
+  echo -e "[INFO] Added [server] table with offset = 10"
 fi
 
 if [ "${enable_smart_on_fhir}" == "true" ]; then
